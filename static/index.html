@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Triage Agent</title>
+<style>
+  :root {
+    --bg-0: #0b1020;
+    --bg-1: #121a33;
+    --panel: #10172b;
+    --panel-2: #0a0f1e;
+    --line: #233150;
+    --text: #e6ecff;
+    --muted: #8a97b8;
+    --accent: #6ea8ff;
+    --ok: #3ddc97;
+    --err: #ff6b7a;
+    --warn: #ffc857;
+  }
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 48px 20px 64px;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    background:
+      linear-gradient(rgba(11, 16, 32, 0.78), rgba(18, 26, 51, 0.85)),
+      url("/image.jpg") center / cover no-repeat fixed;
+  }
+
+
+  .wrap { width: 100%; max-width: 820px; }
+  header { text-align: center; margin-bottom: 28px; }
+  h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -0.02em; font-weight: 650; }
+  .sub { margin: 0; color: var(--muted); font-size: 14px; }
+
+  .bar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 10px;
+    box-shadow: 0 12px 30px rgba(0,0,0,.35);
+  }
+  .bar:focus-within { border-color: var(--accent); }
+  input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: var(--text);
+    font-size: 16px;
+    padding: 10px 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  input::placeholder { color: #5e6c8d; }
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    border-radius: 10px;
+    padding: 11px 18px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #06111f;
+    background: var(--accent);
+    cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  button.ghost {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--line);
+  }
+
+  .statusrow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 16px 2px 10px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    font-weight: 600;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #4a5878; }
+  .spinner {
+    width: 13px; height: 13px;
+    border: 2px solid rgba(110,168,255,.25);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .pill.running { color: var(--accent); border-color: rgba(110,168,255,.4); }
+  .pill.done { color: var(--ok); border-color: rgba(61,220,151,.4); }
+  .pill.failed { color: var(--err); border-color: rgba(255,107,122,.4); }
+  .elapsed { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+  pre#out {
+    margin: 0;
+    height: 420px;
+    overflow-y: auto;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 16px 18px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .l-meta { color: #6f7fa6; }
+  .l-tool { color: var(--accent); }
+  .l-ok   { color: var(--ok); }
+  .l-err  { color: var(--err); }
+  .l-warn { color: var(--warn); }
+  .idle   { color: #4e5c7d; }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .card .k { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .card .v { font-size: 16px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>GitHub Triage Agent</h1>
+    <p class="sub">Enter an issue to label and comment on. Use <code>owner/repo#12</code>, or just <code>12</code> for the default repo.</p>
+  </header>
+
+  <form class="bar" id="form" autocomplete="off">
+    <input id="cmd" placeholder="owner/repo#12" spellcheck="false" autofocus>
+    <button id="run" type="submit">
+      <span id="btnIcon" class="dot"></span>
+      <span id="btnText">Run</span>
+    </button>
+    <button id="stop" type="button" class="ghost hidden">Stop</button>
+  </form>
+
+  <div class="statusrow">
+    <span class="pill" id="pill"><span class="dot" id="pillIcon"></span><span id="pillText">Idle</span></span>
+    <span id="target"></span>
+    <span class="elapsed" id="elapsed"></span>
+  </div>
+
+  <pre id="out"><span class="idle">Output will appear here, line by line.</span></pre>
+
+  <div class="cards hidden" id="cards"></div>
+</div>
+
+<script>
+const form = document.getElementById("form");
+const cmd = document.getElementById("cmd");
+const runBtn = document.getElementById("run");
+const stopBtn = document.getElementById("stop");
+const btnIcon = document.getElementById("btnIcon");
+const btnText = document.getElementById("btnText");
+const pill = document.getElementById("pill");
+const pillIcon = document.getElementById("pillIcon");
+const pillText = document.getElementById("pillText");
+const target = document.getElementById("target");
+const elapsed = document.getElementById("elapsed");
+const out = document.getElementById("out");
+const cards = document.getElementById("cards");
+
+let source = null;
+let timer = null;
+let startedAt = 0;
+let defaultRepo = "";
+
+fetch("/api/defaults")
+  .then(r => r.json())
+  .then(d => {
+    defaultRepo = d.repo || "";
+    if (defaultRepo) cmd.placeholder = defaultRepo + "#12   (or just 12)";
+    if (!d.script) {
+      out.innerHTML = "";
+      const msg = "Could not find triage.py under " + d.project_root + "\n"
+        + (d.nearby.length ? "Python files I can see: " + d.nearby.join(", ") + "\n" : "")
+        + "Set TRIAGE_SCRIPT in your .env to its path, for example TRIAGE_SCRIPT=scripts/triage.py";
+      append(msg);
+      out.lastChild.className = "l-err";
+      setStatus("failed", "Script not found");
+    } else {
+      target.textContent = d.script;
+    }
+  })
+  .catch(() => {});
+
+function parseCommand(raw) {
+  const text = raw.trim();
+  if (!text) return { error: "Type an issue number first." };
+
+  let m = text.match(/^([\w.-]+\/[\w.-]+)\s*(?:#|\s)\s*(\d+)$/);
+  if (m) return { repo: m[1], issue: parseInt(m[2], 10) };
+
+  m = text.match(/^#?(\d+)$/);
+  if (m) {
+    if (!defaultRepo) return { error: "No default repo. Set SANDBOX_REPO in .env, or type owner/repo#12." };
+    return { repo: defaultRepo, issue: parseInt(m[1], 10) };
+  }
+
+  m = text.match(/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)/);
+  if (m) return { repo: m[1], issue: parseInt(m[2], 10) };
+
+  return { error: "Could not read that. Try owner/repo#12, a number, or an issue URL." };
+}
+
+function classify(line) {
+  const t = line.trim();
+  if (/^\$/.test(t)) return "l-meta";
+  if (/\bERROR\b|Traceback|\berror\b/i.test(t)) return "l-err";
+  if (/\bWARNING\b/.test(t)) return "l-warn";
+  if (/^===|^\s*Success:|^\s*Labels applied:/.test(t)) return "l-ok";
+  if (/^Function name->|^\d{4}-\d{2}-\d{2}/.test(t)) return "l-tool";
+  return "";
+}
+
+function append(line) {
+  const atBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 40;
+  const el = document.createElement("div");
+  const cls = classify(line);
+  if (cls) el.className = cls;
+  el.textContent = line === "" ? " " : line;
+  out.appendChild(el);
+  if (atBottom) out.scrollTop = out.scrollHeight;
+}
+
+function setStatus(state, text) {
+  pill.className = "pill " + state;
+  pillText.textContent = text;
+  pillIcon.className = state === "running" ? "spinner" : "dot";
+  pillIcon.style.background = state === "running" ? "" : "#4a5878";
+  if (state === "running") {
+    btnIcon.className = "spinner";
+    btnText.textContent = "Running";
+  } else {
+    btnIcon.className = "dot";
+    btnText.textContent = "Run";
+  }
+}
+
+function tick() {
+  const s = (Date.now() - startedAt) / 1000;
+  elapsed.textContent = s.toFixed(1) + "s";
+}
+
+function stopRun(message) {
+  if (source) { source.close(); source = null; }
+  if (timer) { clearInterval(timer); timer = null; }
+  runBtn.disabled = false;
+  cmd.disabled = false;
+  stopBtn.classList.add("hidden");
+  if (message) append(message);
+}
+
+function renderSummary(summary) {
+  cards.innerHTML = "";
+  if (!summary) { cards.classList.add("hidden"); return; }
+  const cost = typeof summary.estimated_cost_usd === "number"
+    ? "$" + summary.estimated_cost_usd.toFixed(6) : "n/a";
+  const items = [
+    ["Success", summary.success ? "Yes" : "No"],
+    ["Iterations", summary.iterations],
+    ["Tool calls", (summary.tool_calls || []).length],
+    ["Labels", (summary.labels_applied || []).join(", ") || "none"],
+    ["Comment", summary.comment_posted ? "Posted" : "No"],
+    ["Tokens", `${summary.input_tokens} in / ${summary.output_tokens} out`],
+    ["Est. cost", cost],
+  ];
+  for (const [k, v] of items) {
+    const d = document.createElement("div");
+    d.className = "card";
+    d.innerHTML = `<div class="k"></div><div class="v"></div>`;
+    d.querySelector(".k").textContent = k;
+    d.querySelector(".v").textContent = v;
+    cards.appendChild(d);
+  }
+  cards.classList.remove("hidden");
+}
+
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (source) return;
+
+  const parsed = parseCommand(cmd.value);
+  if (parsed.error) {
+    out.innerHTML = "";
+    append(parsed.error);
+    out.lastChild.className = "l-err";
+    setStatus("failed", "Invalid input");
+    return;
+  }
+
+  out.innerHTML = "";
+  cards.classList.add("hidden");
+  target.textContent = `${parsed.repo} #${parsed.issue}`;
+  runBtn.disabled = true;
+  cmd.disabled = true;
+  stopBtn.classList.remove("hidden");
+  setStatus("running", "Running");
+  startedAt = Date.now();
+  tick();
+  timer = setInterval(tick, 100);
+
+  const url = `/api/triage?repo=${encodeURIComponent(parsed.repo)}&issue=${parsed.issue}`;
+  source = new EventSource(url);
+
+  source.addEventListener("log", (ev) => append(JSON.parse(ev.data).line));
+
+  source.addEventListener("error_event", (ev) => {
+    append(JSON.parse(ev.data).message);
+    setStatus("failed", "Failed");
+    stopRun(null);
+  });
+
+  source.addEventListener("done", (ev) => {
+    const d = JSON.parse(ev.data);
+    const ok = d.exit_code === 0 && (!d.summary || d.summary.success);
+    setStatus(ok ? "done" : "failed", ok ? "Completed" : "Failed");
+    pillIcon.className = "dot";
+    pillIcon.style.background = ok ? "var(--ok)" : "var(--err)";
+    renderSummary(d.summary);
+    stopRun(null);
+  });
+
+  source.onerror = () => {
+    if (!source) return;
+    setStatus("failed", "Connection lost");
+    stopRun("[connection to server lost]");
+  };
+});
+
+stopBtn.addEventListener("click", () => {
+  setStatus("failed", "Stopped");
+  stopRun("[stopped by user]");
+});
+</script>
+</body>
+</html>
